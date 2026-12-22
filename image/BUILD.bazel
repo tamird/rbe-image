@@ -169,7 +169,6 @@ debian_files(
         "./usr/bin/echo",
         "./usr/bin/id",
         "./usr/bin/ls",
-        "./usr/bin/pwd",
         "./usr/bin/true",
         # gVisor genrules and tools/lint.sh (//tools:lint_test).
         "./usr/bin/chmod",
@@ -182,7 +181,6 @@ debian_files(
         "./usr/bin/touch",
         "./usr/bin/uname",
         # gVisor's //test/trace:trace_test compares a file with sha256sum.
-        "./usr/bin/sha256sum",
     ],
     package = "coreutils",
 )
@@ -300,13 +298,10 @@ _LIBRARIES = {
     # cp, find, id, ls, mkdir, mv, sed, stat, tar.
     "libselinux1": "libselinux.so.1",
     # sha256sum.
-    "libssl3t64": "libcrypto.so.3",
     # bash, dmesg.
     "libtinfo6": "libtinfo.so.6",
     # libcrypto.so.3.
-    "libzstd1": "libzstd.so.1",
     # libcrypto.so.3.
-    "zlib1g": "libz.so.1",
 }
 
 [
@@ -332,14 +327,10 @@ rootfs(
             "coreutils",
             "dash",
             "diffutils",
-            "dmesg",
             "findutils",
-            "gcc-14-base",
             "grep",
             "gzip",
-            "hostname",
             "libc6",
-            "libgcc-s1",
             "mawk",
             "sed",
             "tar",
@@ -407,6 +398,6 @@ image_push(
     image = ":index",
     registry = "ghcr.io",
     repository = "tamird/rbe-image",
-    tag = "latest",
+    tag = "scratch-hermetic-rt",
     tags = ["manual"],
 )
