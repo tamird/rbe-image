@@ -1,5 +1,6 @@
 # Builds the full and minimal images on a GitHub runner, without BuildBuddy or
-# any cache, and pushes them to ghcr.io/tamird/rbe-image. buildbuddy.yaml tests each change.
+# any cache, and pushes them to ghcr.io/tamird/rbe-image. buildbuddy.yaml tests
+# each change.
 name: Push image
 
 on:

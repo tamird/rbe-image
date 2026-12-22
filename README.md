@@ -32,7 +32,8 @@ bazel run --config=remote --config=push //image:push_minimal
 `bazel test //...` builds the image and tests it on an executor of each
 architecture: each ELF file in the image must find its dynamic loader and
 shared libraries in the image, and each program in `/usr/bin` must run with
-the loader of the image.
+the loader of the image. It also checks that the minimal image has only
+`/tmp`.
 
 `buildbuddy.yaml` runs `bazel test //...` on each push and pull request,
 and `.github/workflows/push.yml` pushes the images on each push to `main`. It

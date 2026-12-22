@@ -22,6 +22,16 @@ py_test(
     tags = ["manual"],
 )
 
+py_test(
+    name = "minimal_rootfs_test",
+    size = "small",
+    srcs = ["minimal_rootfs_test.py"],
+    data = ["//image:minimal_rootfs"],
+    env = {
+        "ROOTFS": "$(rootpath //image:minimal_rootfs)",
+    },
+)
+
 # The image test for each architecture. The transition makes the target
 # platform that of the image, so the test runs on an executor of that
 # architecture and can run the programs in the image.
