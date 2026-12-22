@@ -19,6 +19,22 @@ package(default_visibility = ["//visibility:public"])
 #
 # Each package also gives its copyright file (see debian_files).
 
+# The root file system of the minimal image, which the full image also has.
+# Actions that run only programs from their inputs, and that need no file of
+# the image, run in the minimal image: so an action that starts to need a file
+# of the image fails there. The container runtime makes the mount points that
+# it needs, such as /proc, /dev and /etc/hosts.
+tar(
+    name = "minimal_rootfs",
+    mtree = [
+        # Scratch space. Programs make temporary files in /tmp when TMPDIR is
+        # not set, as it is not in remote actions: the Go compiler and linker
+        # do. gVisor's test runner (test/runner) puts sockets and overlay
+        # trees in /tmp.
+        "./tmp uid=0 gid=0 mode=1777 time=0 type=dir",
+    ],
+)
+
 # The directory tree, without a package: Debian makes it in base-files and in
 # maintainer scripts, which do not run here.
 _DIRS = [
@@ -49,9 +65,6 @@ tar(
         "./bin uid=0 gid=0 mode=0777 time=0 type=link link=usr/bin",
         "./lib uid=0 gid=0 mode=0777 time=0 type=link link=usr/lib",
         "./sbin uid=0 gid=0 mode=0777 time=0 type=link link=usr/sbin",
-        # Scratch space. gVisor's test runner (test/runner) puts sockets and
-        # overlay trees in /tmp.
-        "./tmp uid=0 gid=0 mode=1777 time=0 type=dir",
         # The home directory of root.
         "./root uid=0 gid=0 mode=0700 time=0 type=dir",
         # root (uid and gid 0), which actions run as because the image sets
@@ -322,7 +335,10 @@ _LIBRARIES = {
 
 rootfs(
     name = "rootfs",
-    srcs = [":base"] + select({
+    srcs = [
+        ":minimal_rootfs",
+        ":base",
+    ] + select({
         "@platforms//cpu:x86_64": [":base_amd64"],
         "@platforms//cpu:aarch64": [":base_arm64"],
     }) + [
@@ -397,6 +413,30 @@ image_index(
     ],
 )
 
+layer_from_tar(
+    name = "minimal_layer",
+    src = ":minimal_rootfs",
+    compress = "zstd",
+)
+
+# No PATH: the image has no programs to look up.
+image_manifest(
+    name = "minimal_image",
+    labels = {
+        "org.opencontainers.image.source": "https://github.com/tamird/rbe-image",
+    },
+    layers = [":minimal_layer"],
+)
+
+image_index(
+    name = "minimal_index",
+    manifests = [":minimal_image"],
+    platforms = [
+        "//platforms:linux_amd64",
+        "//platforms:linux_arm64",
+    ],
+)
+
 # Pushes the index and tags it "latest" and with the commit that it was built
 # from. Users pin the image by digest. The commit tag keeps each digest tagged
 # after "latest" moves on, so that registry cleanup of untagged images does
@@ -414,6 +454,21 @@ image_push(
     tag_list = [
         "latest",
         "{{.STABLE_GIT_COMMIT}}",
+    ],
+    tags = ["manual"],
+)
+
+# Pushes the minimal index to the same repository as the full one, tagged
+# "minimal" and "minimal-" with the commit, so that it has the same
+# visibility. Run it with --config=push.
+image_push(
+    name = "push_minimal",
+    image = ":minimal_index",
+    registry = "ghcr.io",
+    repository = "tamird/rbe-image",
+    tag_list = [
+        "minimal",
+        "minimal-{{.STABLE_GIT_COMMIT}}",
     ],
     tags = ["manual"],
 )

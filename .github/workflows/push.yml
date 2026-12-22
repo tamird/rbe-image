@@ -1,5 +1,5 @@
-# Builds the image on a GitHub runner, without BuildBuddy or any cache, and
-# pushes it to ghcr.io/tamird/rbe-image. buildbuddy.yaml tests each change.
+# Builds the full and minimal images on a GitHub runner, without BuildBuddy or
+# any cache, and pushes them to ghcr.io/tamird/rbe-image. buildbuddy.yaml tests each change.
 name: Push image
 
 on:
@@ -34,10 +34,13 @@ jobs:
         run: |
           # --config=push, as in the Push step, so that Bazel keeps its
           # analysis cache between the steps.
-          bazel build --config=push --output_groups=+digest //image:index
+          bazel build --config=push --output_groups=+digest //image:index //image:minimal_index
           digest="$(cat bazel-bin/image/index_digest)"
+          minimal_digest="$(cat bazel-bin/image/minimal_index_digest)"
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+          echo "minimal_digest=${minimal_digest}" >> "$GITHUB_OUTPUT"
           echo "Index digest: ${digest}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Minimal index digest: ${minimal_digest}" | tee -a "$GITHUB_STEP_SUMMARY"
 
       # rules_img gives these credentials to the registry that
       # IMG_REGISTRY_AUTH_HOST names.
@@ -47,7 +50,9 @@ jobs:
           IMG_REGISTRY_AUTH_HOST: ghcr.io
           IMG_REGISTRY_AUTH_USERNAME: ${{ github.actor }}
           IMG_REGISTRY_AUTH_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-        run: bazel run --config=push //image:push
+        run: |
+          bazel run --config=push //image:push
+          bazel run --config=push //image:push_minimal
 
       # Records that this workflow built the digest from this commit. Verify it
       # with `gh attestation verify oci://ghcr.io/tamird/rbe-image@DIGEST
@@ -57,3 +62,7 @@ jobs:
         with:
           subject-name: ghcr.io/tamird/rbe-image
           subject-digest: ${{ steps.build.outputs.digest }}
+      - uses: actions/attest-build-provenance@v4.2.2
+        with:
+          subject-name: ghcr.io/tamird/rbe-image
+          subject-digest: ${{ steps.build.outputs.minimal_digest }}
