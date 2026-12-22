@@ -25,11 +25,8 @@ rules_python_config.explicit_init_py(default = True)
 # digests of the package indices in MODULE.bazel.lock, and each package is
 # pinned by the SHA-256 digest in its index.
 #
-# Bazel tries the mirrors in order. Dependabot's network gets 403 Forbidden
-# from snapshot-cloudflare.debian.org, so it uses snapshot.debian.org.
-#
-# To update the packages, change the snapshot timestamp in all the URLs and
-# run `bazel build --nobuild --lockfile_mode=update //...`.
+# To update the packages, change the snapshot timestamp in both URLs and run
+# `bazel build --nobuild --lockfile_mode=update //...`.
 apt = use_extension("@rules_distroless//apt:extensions.bzl", "apt")
 apt.sources_list(
     architectures = [
@@ -42,10 +39,7 @@ apt.sources_list(
         "trixie-updates",
     ],
     types = ["deb"],
-    uris = [
-        "https://snapshot-cloudflare.debian.org/archive/debian/20261215T000000Z",
-        "https://snapshot.debian.org/archive/debian/20261215T000000Z",
-    ],
+    uris = ["https://snapshot-cloudflare.debian.org/archive/debian/20261215T000000Z"],
 )
 apt.sources_list(
     architectures = [
@@ -55,10 +49,7 @@ apt.sources_list(
     components = ["main"],
     suites = ["trixie-security"],
     types = ["deb"],
-    uris = [
-        "https://snapshot-cloudflare.debian.org/archive/debian-security/20261215T000000Z",
-        "https://snapshot.debian.org/archive/debian-security/20261215T000000Z",
-    ],
+    uris = ["https://snapshot-cloudflare.debian.org/archive/debian-security/20261215T000000Z"],
 )
 
 # The packages that the image takes files from, without their dependencies.
