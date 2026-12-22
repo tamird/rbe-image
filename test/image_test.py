@@ -40,28 +40,18 @@ REQUIRED = [
     LOADER,
 ]
 
-# Programs to run, with arguments that make them exit 0 without input.
-PROGRAMS = [
-    ["/bin/bash", "-c", "true"],
-    ["/bin/sh", "-c", "true"],
-    ["/usr/bin/awk", "-W", "version"],
-    ["/usr/bin/cat", "--version"],
-    ["/usr/bin/cmp", "--version"],
-    ["/usr/bin/date", "--version"],
-    ["/usr/bin/dmesg", "--version"],
-    ["/usr/bin/diff", "--version"],
-    ["/usr/bin/env", "--version"],
-    ["/usr/bin/find", "--version"],
-    ["/usr/bin/grep", "--version"],
-    ["/usr/bin/gzip", "--version"],
-    ["/usr/bin/hostname", "--version"],
-    ["/usr/bin/ls", "--version"],
-    ["/usr/bin/sed", "--version"],
-    ["/usr/bin/sha256sum", "--version"],
-    ["/usr/bin/sort", "--version"],
-    ["/usr/bin/tar", "--version"],
-    ["/usr/bin/xargs", "--version"],
-]
+# Arguments that make a program exit 0 without input, for each program in
+# /usr/bin that does not take --version.
+ARGUMENTS = {
+    "awk": ["-W", "version"],
+    "bash": ["-c", "true"],
+    "dash": ["-c", "true"],
+    "echo": [],
+    "mawk": ["-W", "version"],
+    "printf": ["%s", ""],
+    "sh": ["-c", "true"],
+    "true": [],
+}
 
 
 def load_tree(path):
@@ -221,7 +211,13 @@ class ImageTest(unittest.TestCase):
         with tarfile.open(ROOTFS) as tar:
             tar.extractall(root, filter="fully_trusted")
         libs = ":".join(root + d for d in ("/usr/lib/" + TUPLE, "/usr/lib"))
-        for argv in PROGRAMS:
+        programs = sorted(
+            name for name, member in self.tree.items()
+            if name.startswith("/usr/bin/") and not member.isdir()
+        )
+        self.assertNotEqual(programs, [])
+        for path in programs:
+            argv = [path] + ARGUMENTS.get(posixpath.basename(path), ["--version"])
             with self.subTest(argv=argv):
                 program = root + resolve(self.tree, argv[0])
                 result = subprocess.run(

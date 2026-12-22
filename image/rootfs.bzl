@@ -48,3 +48,24 @@ last one.
     },
     toolchains = ["@tar.bzl//tar/toolchain:type"],
 )
+
+def debian_files(name, package, files, copyright = None, **kwargs):
+    """Takes only the listed files from a Debian package.
+
+    Args:
+      name: the target name.
+      package: the Debian package, as apt.install in MODULE.bazel names it.
+      files: bsdtar patterns for the files to take, such as "./usr/bin/ls".
+        A pattern that names a directory takes all of it.
+      copyright: the path of the package's copyright file, which the image
+        keeps because the licenses of the packages ask that copies carry
+        it. Defaults to the path in the package's own documentation
+        directory.
+      **kwargs: passed to rootfs.
+    """
+    rootfs(
+        name = name,
+        srcs = ["@trixie//%s:data" % package],
+        includes = files + [copyright or "./usr/share/doc/%s/copyright" % package],
+        **kwargs,
+    )

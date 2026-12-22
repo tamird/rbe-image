@@ -2,113 +2,62 @@ load("@rules_img//img:image.bzl", "image_index", "image_manifest")
 load("@rules_img//img:layer.bzl", "layer_from_tar")
 load("@rules_img//img:push.bzl", "image_push")
 load("@tar.bzl", "tar")
-load(":rootfs.bzl", "rootfs")
+load(":rootfs.bzl", "debian_files", "rootfs")
 
 package(default_visibility = ["//visibility:public"])
 
-# The Debian packages in the image, without their dependencies, and why each
-# one is there. Keep this list the same as apt.install in MODULE.bazel.
+# The image is an allowlist: it has only the files below, each with the
+# reason that it is there. A file is there because a remote action uses it,
+# or because a file in the image needs it (a shared library in DT_NEEDED;
+# the image tests in //test fail if one is missing). Each one is also a place
+# where an action depends on the machine that runs it instead of on declared
+# inputs.
 #
-# A library is there because a file in the image needs it (DT_NEEDED);
-# the image tests in //test fail if one is missing.
-PACKAGES = [
-    # The directory tree: /bin -> usr/bin, /lib -> usr/lib, /sbin -> usr/sbin,
-    # /lib64 -> usr/lib64 (amd64), /tmp (1777), /root and /etc/os-release.
-    # Debian packages put their files under /usr and expect these links: for
-    # example, the ELF interpreter is /lib64/ld-linux-x86-64.so.2. It is first
-    # in the list, so that its entries come first in the layer.
-    "base-files",
-    # Bazel runs genrules and ctx.actions.run_shell with bash. Bazel's test
-    # runner (tools/test/test-setup.sh, generate-xml.sh) and the rules_python
-    # bootstrap are "#!/usr/bin/env bash".
-    "bash",
-    # Bazel's test runner uses mkdir, dirname, ln, date, sleep, rm, cat, stat,
-    # sort and /usr/bin/env. Genrules and tests use many more, some at
-    # hard-coded paths such as /bin/true and /bin/sleep.
-    "coreutils",
-    # /bin/sh, for "#!/bin/sh" scripts, system(3) and popen(3).
-    "dash",
-    # diff and cmp, for tests that compare files.
-    "diffutils",
-    # find (Bazel's test runner lists undeclared test outputs with it) and
-    # xargs.
-    "findutils",
-    # Bazel's test runner, and genrules.
-    "grep",
-    # Genrules that make or read .tar.gz archives.
-    "gzip",
-    # Tests that run hostname.
-    "hostname",
-    # Needed by cp, install, mv, sed and tar.
-    "libacl1",
-    # Needed by cp, install and mv.
-    "libattr1",
-    # glibc and the dynamic loader. Each dynamically linked program needs it,
-    # including binaries that the build makes and then runs: tests, and tools
-    # in the exec configuration. Its version (2.41) runs binaries built against
-    # older glibc.
-    "libc6",
-    # Needed by ls, dir and vdir.
-    "libcap2",
-    # libgcc_s.so.1. glibc loads it for pthread_cancel and pthread_exit, and
-    # programs built with GCC need it to unwind.
-    "libgcc-s1",
-    # Needed by expr and factor.
-    "libgmp10",
-    # Needed by grep and libselinux.so.1.
-    "libpcre2-8-0",
-    # Needed by ls, cp, mkdir, id, find, sed, tar and others.
-    "libselinux1",
-    # libcrypto.so.3, needed by md5sum, sha*sum and cksum. :rootfs leaves out
-    # libssl.so.3 and the OpenSSL modules.
-    "libssl3t64",
-    # Needed by bash and dmesg.
-    "libtinfo6",
-    # Needed by libcrypto.so.3.
-    "libzstd1",
-    # awk, for genrules. :etc adds the /usr/bin/awk link.
-    "mawk",
-    # Bazel's test runner, and genrules.
-    "sed",
-    # Genrules that make archives.
-    "tar",
-    # Needed by libcrypto.so.3.
-    "zlib1g",
+# The reasons name the users that need each file. "Bazel" is Bazel itself and
+# its test runner (tools/test/test-setup.sh and generate-xml.sh); the gVisor
+# targets come from running gVisor's remote CI on the image.
+#
+# Each package also gives its copyright file (see debian_files).
+
+# The directory tree, without a package: Debian makes it in base-files and in
+# maintainer scripts, which do not run here.
+_DIRS = [
+    "./dev",
+    "./etc",
+    "./proc",
+    "./run",
+    "./sys",
+    "./usr",
+    "./usr/bin",
+    "./usr/lib",
+    "./usr/sbin",
+    "./usr/share",
+    "./usr/share/doc",
+    "./var",
 ]
 
-# Not in the image. A stock Ubuntu image has these, and some builds could use
-# them. They stay out until an action needs them:
-#
-# - ps, pgrep (procps): Bazel's test runner uses them only to stop test
-#   processes if the runner itself is killed, and skips this step without
-#   them. The stock Ubuntu image does not have them either.
-# - zip: Bazel's test runner uses it only with --zip_undeclared_test_outputs,
-#   which is off by default.
-# - file: Bazel's test runner uses "file --mime-type" for the manifest of
-#   undeclared test outputs. Without it, the MIME type column has "Could not
-#   establish file type", and the test log gets a "command not found" line for
-#   each output file. The test result does not change. The package (with
-#   libmagic) is approximately 10 MB.
-# - getent, ldd, ldconfig (libc-bin): no known action uses them.
-# - /etc/ld.so.cache: the Debian dynamic loader finds the libraries in the
-#   multiarch directory without it.
-# - python3, compilers and headers: use hermetic toolchains.
-# - ca-certificates: remote actions should not use the network.
-# - ip, iptables, mount, git, busybox, locales, time zone data: no known
-#   action needs them.
-# - /var/lib/dpkg/status: rules_distroless can write it, but its rule builds
-#   gawk from source with the host C compiler, which fails on the BuildBuddy
-#   executors.
-
-# Files that Debian makes in maintainer scripts, which do not run here, and
-# files that tell glibc how to look up names.
 tar(
-    name = "etc",
+    name = "base",
     srcs = glob(["etc/*"]),
     mtree = [
+        "%s uid=0 gid=0 mode=0755 time=0 type=dir" % d
+        for d in _DIRS
+    ] + [
+        # Merged /usr: Debian packages put their files under /usr, and
+        # programs use the old paths, such as /bin/sh and the ELF
+        # interpreter /lib64/ld-linux-x86-64.so.2.
+        "./bin uid=0 gid=0 mode=0777 time=0 type=link link=usr/bin",
+        "./lib uid=0 gid=0 mode=0777 time=0 type=link link=usr/lib",
+        "./sbin uid=0 gid=0 mode=0777 time=0 type=link link=usr/sbin",
+        # Scratch space. gVisor's test runner (test/runner) puts sockets and
+        # overlay trees in /tmp.
+        "./tmp uid=0 gid=0 mode=1777 time=0 type=dir",
+        # The home directory of root.
+        "./root uid=0 gid=0 mode=0700 time=0 type=dir",
         # root (uid and gid 0), which actions run as because the image sets
         # no user, and nobody/nogroup (65534). Programs that look up the
-        # current user (id, whoami, getpwuid) need these files, and tests read
+        # current user (id, whoami, getpwuid) need these files, and gVisor's
+        # LseekTest.EtcPasswdDup (//test/syscalls:lseek_test_*) reads
         # /etc/passwd. The files have no comments: not every program that
         # reads them skips comment lines.
         "./etc/group uid=0 gid=0 mode=0644 time=0 type=file content=$(execpath etc/group)",
@@ -116,67 +65,278 @@ tar(
         # hosts and nsswitch.conf have comments that tell why they are there.
         "./etc/hosts uid=0 gid=0 mode=0644 time=0 type=file content=$(execpath etc/hosts)",
         "./etc/nsswitch.conf uid=0 gid=0 mode=0644 time=0 type=file content=$(execpath etc/nsswitch.conf)",
-        # Debian makes this link with update-alternatives.
+        # awk. Debian makes this link with update-alternatives.
         "./usr/bin/awk uid=0 gid=0 mode=0777 time=0 type=link link=mawk",
     ],
 )
 
-# Only dmesg from util-linux, for tests that run it. dmesg needs only libc and
-# libtinfo; the other programs in util-linux need many more shared libraries.
-rootfs(
-    name = "dmesg",
-    srcs = ["@trixie//util-linux:data"],
-    includes = ["./usr/bin/dmesg"],
-)
-
-# Only the gconv configuration and the modules for the Unicode encodings that
-# glibc does not have built in (glibc has UTF-8, ASCII and ISO-8859-1 built
-# in). The other modules convert legacy character sets, which no known action
-# uses, and they are a large part of the image.
-rootfs(
-    name = "gconv",
-    srcs = ["@trixie//libc6:data"],
-    includes = [
-        "./usr/lib/*/gconv/UNICODE.so",
-        "./usr/lib/*/gconv/UTF-16.so",
-        "./usr/lib/*/gconv/UTF-32.so",
-        "./usr/lib/*/gconv/UTF-7.so",
-        "./usr/lib/*/gconv/gconv-modules",
-        "./usr/lib/*/gconv/gconv-modules.cache",
-        "./usr/lib/*/gconv/gconv-modules.d/*",
+# The directories and links that differ between architectures.
+tar(
+    name = "base_amd64",
+    mtree = [
+        # The ELF interpreter of amd64 programs is
+        # /lib64/ld-linux-x86-64.so.2.
+        "./lib64 uid=0 gid=0 mode=0777 time=0 type=link link=usr/lib64",
+        "./usr/lib/x86_64-linux-gnu uid=0 gid=0 mode=0755 time=0 type=dir",
+        "./usr/lib64 uid=0 gid=0 mode=0755 time=0 type=dir",
     ],
 )
+
+tar(
+    name = "base_arm64",
+    mtree = [
+        "./usr/lib/aarch64-linux-gnu uid=0 gid=0 mode=0755 time=0 type=dir",
+    ],
+)
+
+# glibc and its dynamic loader: every dynamically linked program needs them,
+# including the binaries that the build makes and runs (tests, and tools in
+# the exec configuration). gVisor builds against glibc 2.28 with a hermetic
+# toolchain; this glibc (2.41) runs those binaries.
+debian_files(
+    name = "libc6",
+    files = [
+        "./usr/lib/*/libc.so.6",
+        # Separate libraries before glibc 2.34, so binaries built against
+        # older glibc still need them: gVisor's C++ tests and tools.
+        "./usr/lib/*/libdl.so.2",
+        "./usr/lib/*/libm.so.6",
+        "./usr/lib/*/libpthread.so.0",
+        "./usr/lib/*/librt.so.1",
+    ] + select({
+        "@platforms//cpu:x86_64": [
+            "./usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+            "./usr/lib64/ld-linux-x86-64.so.2",
+        ],
+        "@platforms//cpu:aarch64": [
+            "./usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1",
+            "./usr/lib/ld-linux-aarch64.so.1",
+        ],
+    }),
+    package = "libc6",
+)
+
+debian_files(
+    name = "bash",
+    files = [
+        # Bazel runs genrules and ctx.actions.run_shell with bash. Bazel's
+        # test runner and the rules_python bootstrap are
+        # "#!/usr/bin/env bash".
+        "./usr/bin/bash",
+    ],
+    package = "bash",
+)
+
+debian_files(
+    name = "dash",
+    files = [
+        # /bin/sh, for "#!/bin/sh" scripts, system(3) and popen(3).
+        "./usr/bin/dash",
+        "./usr/bin/sh",
+    ],
+    package = "dash",
+)
+
+debian_files(
+    name = "coreutils",
+    files = [
+        # Bazel: mkdir, dirname, ln, date, sleep, rm, cat, stat, sort, tr and
+        # /usr/bin/env. The rules_python bootstrap: dirname, readlink,
+        # mktemp, mkdir, rm, ln, basename and env.
+        "./usr/bin/basename",
+        "./usr/bin/cat",
+        "./usr/bin/date",
+        "./usr/bin/dirname",
+        "./usr/bin/env",
+        "./usr/bin/ln",
+        "./usr/bin/mkdir",
+        "./usr/bin/mktemp",
+        "./usr/bin/readlink",
+        "./usr/bin/rm",
+        "./usr/bin/sleep",
+        "./usr/bin/sort",
+        "./usr/bin/stat",
+        "./usr/bin/tr",
+        # gVisor tests run these at /bin paths, natively or in the sandbox:
+        # true, sleep, echo, cat, id, env, ls.
+        "./usr/bin/echo",
+        "./usr/bin/id",
+        "./usr/bin/ls",
+        "./usr/bin/true",
+        # gVisor genrules and tools/lint.sh (//tools:lint_test).
+        "./usr/bin/chmod",
+        "./usr/bin/cp",
+        "./usr/bin/cut",
+        "./usr/bin/head",
+        "./usr/bin/mv",
+        "./usr/bin/nproc",
+        "./usr/bin/printf",
+        "./usr/bin/touch",
+        "./usr/bin/uname",
+        # gVisor's //test/trace:trace_test compares a file with sha256sum.
+        "./usr/bin/sha256sum",
+    ],
+    package = "coreutils",
+)
+
+debian_files(
+    name = "grep",
+    files = [
+        # Bazel, and genrules.
+        "./usr/bin/grep",
+    ],
+    package = "grep",
+)
+
+debian_files(
+    name = "sed",
+    files = [
+        # Bazel, and genrules.
+        "./usr/bin/sed",
+    ],
+    package = "sed",
+)
+
+debian_files(
+    name = "mawk",
+    files = [
+        # awk, for genrules. :base adds /usr/bin/awk.
+        "./usr/bin/mawk",
+    ],
+    package = "mawk",
+)
+
+debian_files(
+    name = "findutils",
+    files = [
+        # Bazel lists undeclared test outputs with find. tools/lint.sh uses
+        # xargs.
+        "./usr/bin/find",
+        "./usr/bin/xargs",
+    ],
+    package = "findutils",
+)
+
+debian_files(
+    name = "diffutils",
+    files = [
+        # tools/lint.sh.
+        "./usr/bin/diff",
+    ],
+    package = "diffutils",
+)
+
+debian_files(
+    name = "tar",
+    files = [
+        # gVisor's website genrules make archives.
+        "./usr/bin/tar",
+    ],
+    package = "tar",
+)
+
+debian_files(
+    name = "gzip",
+    files = [
+        # Compression for tar -z in gVisor's website genrules.
+        "./usr/bin/gzip",
+    ],
+    package = "gzip",
+)
+
+debian_files(
+    name = "hostname",
+    files = [
+        # gVisor's sandboxexec tests run hostname in the sandbox.
+        "./usr/bin/hostname",
+    ],
+    package = "hostname",
+)
+
+debian_files(
+    name = "dmesg",
+    files = [
+        # gVisor's sandboxexec Python tests run dmesg in the sandbox.
+        "./usr/bin/dmesg",
+    ],
+    package = "util-linux",
+)
+
+# Shared libraries, each for the files above that need it.
+_LIBRARIES = {
+    # cp, mv, sed, tar.
+    "libacl1": "libacl.so.1",
+    # cp, mv.
+    "libattr1": "libattr.so.1",
+    # ls.
+    "libcap2": "libcap.so.2",
+    # grep, and libselinux.so.1.
+    "libpcre2-8-0": "libpcre2-8.so.0",
+    # cp, find, id, ls, mkdir, mv, sed, stat, tar.
+    "libselinux1": "libselinux.so.1",
+    # sha256sum.
+    "libssl3t64": "libcrypto.so.3",
+    # bash, dmesg.
+    "libtinfo6": "libtinfo.so.6",
+    # libcrypto.so.3.
+    "libzstd1": "libzstd.so.1",
+    # libcrypto.so.3.
+    "zlib1g": "libz.so.1",
+}
+
+[
+    debian_files(
+        name = package,
+        # The library under its SONAME, and the file that the SONAME links
+        # to.
+        files = ["./usr/lib/*/%s*" % soname],
+        package = package,
+    )
+    for package, soname in _LIBRARIES.items()
+]
 
 rootfs(
     name = "rootfs",
-    srcs = ["@trixie//%s:data" % p for p in PACKAGES] + [
-        ":dmesg",
-        ":etc",
-        ":gconv",
-    ],
-    excludes = [
-        # Need libsystemd.so.0, which is not in the image.
-        "./usr/bin/pinky",
-        "./usr/bin/users",
-        "./usr/bin/who",
-        # Nothing in the image needs libssl.so.3 or the OpenSSL modules.
-        "./usr/lib/*/engines-3/*",
-        "./usr/lib/*/libssl.so.3",
-        "./usr/lib/*/ossl-modules/*",
-        # :gconv adds the modules that stay.
-        "./usr/lib/*/gconv/*",
-        # Documentation, translations and packaging metadata. No action reads
-        # them. The copyright files in /usr/share/doc stay.
-        "./usr/share/bug/*",
-        "./usr/share/doc/*/*.gz",
-        "./usr/share/doc-base/*",
-        "./usr/share/info/*",
-        "./usr/share/lintian/*",
-        "./usr/share/locale/*",
-        "./usr/share/man/*",
-        "./usr/share/menu/*",
+    srcs = [":base"] + select({
+        "@platforms//cpu:x86_64": [":base_amd64"],
+        "@platforms//cpu:aarch64": [":base_arm64"],
+    }) + [
+        ":" + name
+        for name in [
+            "bash",
+            "coreutils",
+            "dash",
+            "diffutils",
+            "dmesg",
+            "findutils",
+            "grep",
+            "gzip",
+            "hostname",
+            "libc6",
+            "mawk",
+            "sed",
+            "tar",
+        ] + _LIBRARIES.keys()
     ],
 )
+
+# Not in the image. A stock Ubuntu image has these, and some builds could use
+# them:
+#
+# - ps, pgrep (procps): Bazel's test runner uses them only to stop test
+#   processes if the runner itself is killed, and skips this step without
+#   them.
+# - zip: Bazel's test runner uses it only with --zip_undeclared_test_outputs,
+#   which is off by default.
+# - file: Bazel's test runner uses "file --mime-type" for the manifest of
+#   undeclared test outputs. Without it, the MIME type column has "Could not
+#   establish file type", and the test log gets a "command not found" line for
+#   each output file. The test result does not change.
+# - /etc/ld.so.cache: the Debian dynamic loader finds the libraries in the
+#   multiarch directory without it.
+# - glibc's gconv modules: glibc has UTF-8, ASCII and ISO-8859-1 built in.
+# - python3, compilers and headers: builds use hermetic toolchains.
+# - ca-certificates: remote actions should not use the network.
 
 layer_from_tar(
     name = "layer",
