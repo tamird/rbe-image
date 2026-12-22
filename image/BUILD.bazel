@@ -1,0 +1,223 @@
+load("@rules_img//img:image.bzl", "image_index", "image_manifest")
+load("@rules_img//img:layer.bzl", "layer_from_tar")
+load("@rules_img//img:push.bzl", "image_push")
+load("@tar.bzl", "tar")
+load(":rootfs.bzl", "rootfs")
+
+package(default_visibility = ["//visibility:public"])
+
+# The Debian packages in the image, without their dependencies, and why each
+# one is there. Keep this list the same as apt.install in MODULE.bazel.
+#
+# A library is there because a file in the image needs it (DT_NEEDED);
+# the image tests in //test fail if one is missing.
+PACKAGES = [
+    # The directory tree: /bin -> usr/bin, /lib -> usr/lib, /sbin -> usr/sbin,
+    # /lib64 -> usr/lib64 (amd64), /tmp (1777), /root and /etc/os-release.
+    # Debian packages put their files under /usr and expect these links: for
+    # example, the ELF interpreter is /lib64/ld-linux-x86-64.so.2. It is first
+    # in the list, so that its entries come first in the layer.
+    "base-files",
+    # Bazel runs genrules and ctx.actions.run_shell with bash. Bazel's test
+    # runner (tools/test/test-setup.sh, generate-xml.sh) and the rules_python
+    # bootstrap are "#!/usr/bin/env bash".
+    "bash",
+    # Bazel's test runner uses mkdir, dirname, ln, date, sleep, rm, cat, stat,
+    # sort and /usr/bin/env. Genrules and tests use many more, some at
+    # hard-coded paths such as /bin/true and /bin/sleep.
+    "coreutils",
+    # /bin/sh, for "#!/bin/sh" scripts, system(3) and popen(3).
+    "dash",
+    # diff and cmp, for tests that compare files.
+    "diffutils",
+    # find (Bazel's test runner lists undeclared test outputs with it) and
+    # xargs.
+    "findutils",
+    # Bazel's test runner, and genrules.
+    "grep",
+    # Genrules that make or read .tar.gz archives.
+    "gzip",
+    # Tests that run hostname.
+    "hostname",
+    # Needed by cp, install, mv, sed and tar.
+    "libacl1",
+    # Needed by cp, install and mv.
+    "libattr1",
+    # glibc and the dynamic loader. Each dynamically linked program needs it,
+    # including binaries that the build makes and then runs: tests, and tools
+    # in the exec configuration. Its version (2.41) runs binaries built against
+    # older glibc.
+    "libc6",
+    # Needed by ls, dir and vdir.
+    "libcap2",
+    # libgcc_s.so.1. glibc loads it for pthread_cancel and pthread_exit, and
+    # programs built with GCC need it to unwind.
+    "libgcc-s1",
+    # Needed by expr and factor.
+    "libgmp10",
+    # Needed by grep and libselinux.so.1.
+    "libpcre2-8-0",
+    # Needed by ls, cp, mkdir, id, find, sed, tar and others.
+    "libselinux1",
+    # libcrypto.so.3, needed by md5sum, sha*sum and cksum. :rootfs leaves out
+    # libssl.so.3 and the OpenSSL modules.
+    "libssl3t64",
+    # Needed by bash and dmesg.
+    "libtinfo6",
+    # Needed by libcrypto.so.3.
+    "libzstd1",
+    # awk, for genrules. :etc adds the /usr/bin/awk link.
+    "mawk",
+    # Bazel's test runner, and genrules.
+    "sed",
+    # Genrules that make archives.
+    "tar",
+    # Needed by libcrypto.so.3.
+    "zlib1g",
+]
+
+# Not in the image. A stock Ubuntu image has these, and some builds could use
+# them. They stay out until an action needs them:
+#
+# - ps, pgrep (procps): Bazel's test runner uses them only to stop test
+#   processes if the runner itself is killed, and skips this step without
+#   them. The stock Ubuntu image does not have them either.
+# - zip: Bazel's test runner uses it only with --zip_undeclared_test_outputs,
+#   which is off by default.
+# - file: Bazel's test runner uses "file --mime-type" for the manifest of
+#   undeclared test outputs. Without it, the MIME type column has "Could not
+#   establish file type", and the test log gets a "command not found" line for
+#   each output file. The test result does not change. The package (with
+#   libmagic) is approximately 10 MB.
+# - getent, ldd, ldconfig (libc-bin): no known action uses them.
+# - /etc/ld.so.cache: the Debian dynamic loader finds the libraries in the
+#   multiarch directory without it.
+# - python3, compilers and headers: use hermetic toolchains.
+# - ca-certificates: remote actions should not use the network.
+# - ip, iptables, mount, git, busybox, locales, time zone data: no known
+#   action needs them.
+# - /var/lib/dpkg/status: rules_distroless can write it, but its rule builds
+#   gawk from source with the host C compiler, which fails on the BuildBuddy
+#   executors.
+
+# Files that Debian makes in maintainer scripts, which do not run here, and
+# files that tell glibc how to look up names.
+tar(
+    name = "etc",
+    srcs = glob(["etc/*"]),
+    mtree = [
+        # root (uid and gid 0), which actions run as because the image sets
+        # no user, and nobody/nogroup (65534). Programs that look up the
+        # current user (id, whoami, getpwuid) need these files, and tests read
+        # /etc/passwd. The files have no comments: not every program that
+        # reads them skips comment lines.
+        "./etc/group uid=0 gid=0 mode=0644 time=0 type=file content=$(execpath etc/group)",
+        "./etc/passwd uid=0 gid=0 mode=0644 time=0 type=file content=$(execpath etc/passwd)",
+        # hosts and nsswitch.conf have comments that tell why they are there.
+        "./etc/hosts uid=0 gid=0 mode=0644 time=0 type=file content=$(execpath etc/hosts)",
+        "./etc/nsswitch.conf uid=0 gid=0 mode=0644 time=0 type=file content=$(execpath etc/nsswitch.conf)",
+        # Debian makes this link with update-alternatives.
+        "./usr/bin/awk uid=0 gid=0 mode=0777 time=0 type=link link=mawk",
+    ],
+)
+
+# Only dmesg from util-linux, for tests that run it. dmesg needs only libc and
+# libtinfo; the other programs in util-linux need many more shared libraries.
+rootfs(
+    name = "dmesg",
+    srcs = ["@trixie//util-linux:data"],
+    includes = ["./usr/bin/dmesg"],
+)
+
+# Only the gconv configuration and the modules for the Unicode encodings that
+# glibc does not have built in (glibc has UTF-8, ASCII and ISO-8859-1 built
+# in). The other modules convert legacy character sets, which no known action
+# uses, and they are a large part of the image.
+rootfs(
+    name = "gconv",
+    srcs = ["@trixie//libc6:data"],
+    includes = [
+        "./usr/lib/*/gconv/UNICODE.so",
+        "./usr/lib/*/gconv/UTF-16.so",
+        "./usr/lib/*/gconv/UTF-32.so",
+        "./usr/lib/*/gconv/UTF-7.so",
+        "./usr/lib/*/gconv/gconv-modules",
+        "./usr/lib/*/gconv/gconv-modules.cache",
+        "./usr/lib/*/gconv/gconv-modules.d/*",
+    ],
+)
+
+rootfs(
+    name = "rootfs",
+    srcs = ["@trixie//%s:data" % p for p in PACKAGES] + [
+        ":dmesg",
+        ":etc",
+        ":gconv",
+    ],
+    excludes = [
+        # Need libsystemd.so.0, which is not in the image.
+        "./usr/bin/pinky",
+        "./usr/bin/users",
+        "./usr/bin/who",
+        # Nothing in the image needs libssl.so.3 or the OpenSSL modules.
+        "./usr/lib/*/engines-3/*",
+        "./usr/lib/*/libssl.so.3",
+        "./usr/lib/*/ossl-modules/*",
+        # :gconv adds the modules that stay.
+        "./usr/lib/*/gconv/*",
+        # Documentation, translations and packaging metadata. No action reads
+        # them. The copyright files in /usr/share/doc stay.
+        "./usr/share/bug/*",
+        "./usr/share/doc/*/*.gz",
+        "./usr/share/doc-base/*",
+        "./usr/share/info/*",
+        "./usr/share/lintian/*",
+        "./usr/share/locale/*",
+        "./usr/share/man/*",
+        "./usr/share/menu/*",
+    ],
+)
+
+layer_from_tar(
+    name = "layer",
+    src = ":rootfs",
+    compress = "gzip",
+)
+
+# The config sets only PATH: no user (so actions run as root, as on the stock
+# Ubuntu image), entry point or working directory.
+image_manifest(
+    name = "image",
+    env = {
+        "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+    },
+    # GitHub Container Registry connects the package to the repository that
+    # this label names.
+    labels = {
+        "org.opencontainers.image.source": "https://github.com/tamird/rbe-image",
+    },
+    layers = [":layer"],
+)
+
+image_index(
+    name = "index",
+    manifests = [":image"],
+    platforms = [
+        "//platforms:linux_amd64",
+        "//platforms:linux_arm64",
+    ],
+)
+
+# Pushes the index and tags it "latest". Users pin the image by digest.
+#
+# rules_img reads the registry credential from the environment of
+# `bazel run`: IMG_REGISTRY_AUTH_HOST, IMG_REGISTRY_AUTH_USERNAME and
+# IMG_REGISTRY_AUTH_PASSWORD. See .github/workflows/push.yml.
+image_push(
+    name = "push",
+    image = ":index",
+    registry = "ghcr.io",
+    repository = "tamird/rbe-image",
+    tag = "latest",
+    tags = ["manual"],
+)

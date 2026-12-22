@@ -1,0 +1,90 @@
+"""A minimal container image for Bazel remote execution on Linux."""
+
+module(name = "rbe_image")
+
+bazel_dep(name = "bazel_lib", version = "3.0.0")
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_distroless", version = "0.9.4")
+bazel_dep(name = "rules_img", version = "0.3.28")
+bazel_dep(name = "rules_python", version = "2.5.2")
+bazel_dep(name = "tar.bzl", version = "0.10.10")
+
+python = use_extension("@rules_python//python/extensions:python.bzl", "python")
+python.toolchain(
+    is_default = True,
+    python_version = "3.13",
+)
+
+# Debian packages come from a fixed snapshot of the Debian archive, so that
+# package resolution gives the same result on every run. Bazel records the
+# digests of the package indices in MODULE.bazel.lock, and each package is
+# pinned by the SHA-256 digest in its index.
+#
+# To update the packages, change the snapshot timestamp in both URLs and run
+# `bazel mod deps --lockfile_mode=update`.
+apt = use_extension("@rules_distroless//apt:extensions.bzl", "apt")
+apt.sources_list(
+    architectures = [
+        "amd64",
+        "arm64",
+    ],
+    components = ["main"],
+    suites = [
+        "trixie",
+        "trixie-updates",
+    ],
+    types = ["deb"],
+    uris = ["https://snapshot-cloudflare.debian.org/archive/debian/20261215T000000Z"],
+)
+apt.sources_list(
+    architectures = [
+        "amd64",
+        "arm64",
+    ],
+    components = ["main"],
+    suites = ["trixie-security"],
+    types = ["deb"],
+    uris = ["https://snapshot-cloudflare.debian.org/archive/debian-security/20261215T000000Z"],
+)
+
+# The packages in the image, without their dependencies. image/BUILD.bazel
+# tells why each one is there; keep this list the same as PACKAGES there (plus
+# util-linux, from which the image takes only dmesg). The image tests in //test
+# fail if a file in the image needs a shared library that is not in the image.
+apt.install(
+    dependency_set = "trixie",
+    include_transitive = False,
+    packages = [
+        "base-files",
+        "bash",
+        "coreutils",
+        "dash",
+        "diffutils",
+        "findutils",
+        "grep",
+        "gzip",
+        "hostname",
+        "libacl1",
+        "libattr1",
+        "libc6",
+        "libcap2",
+        "libgcc-s1",
+        "libgmp10",
+        "libpcre2-8-0",
+        "libselinux1",
+        "libssl3t64",
+        "libtinfo6",
+        "libzstd1",
+        "mawk",
+        "sed",
+        "tar",
+        "util-linux",
+        "zlib1g",
+    ],
+    suites = [
+        "trixie",
+        "trixie-security",
+        "trixie-updates",
+    ],
+)
+use_repo(apt, "trixie")

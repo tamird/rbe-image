@@ -1,0 +1,18 @@
+# BuildBuddy workflows: https://www.buildbuddy.io/docs/workflows-config/
+#
+# .github/workflows/push.yml pushes the image.
+#
+# The workflow runner is AMD64. Bazel runs the actions on BuildBuddy executors
+# (--config=remote), and each image test runs on an executor of its
+# architecture, so the runner tests the ARM64 image too.
+actions:
+  - name: Build and test
+    triggers:
+      push:
+        branches:
+          - main
+      pull_request:
+        branches:
+          - main
+    steps:
+      - run: bazel test --config=remote //...

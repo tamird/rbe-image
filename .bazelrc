@@ -1,0 +1,25 @@
+# Build and test on BuildBuddy: bazel build --config=remote //...
+common:remote --bes_results_url=https://app.buildbuddy.io/invocation/
+common:remote --bes_backend=grpcs://remote.buildbuddy.io
+common:remote --remote_cache=grpcs://remote.buildbuddy.io
+common:remote --remote_executor=grpcs://remote.buildbuddy.io
+common:remote --remote_timeout=120
+common:remote --grpc_keepalive_time=10s
+common:remote --remote_download_outputs=toplevel
+
+# Executors of both architectures. A test runs on an executor of its target
+# platform's architecture, whatever the order here: //test:image_test_amd64
+# and //test:image_test_arm64 each run the programs of their image. The order
+# applies only to the other actions, which run on the first platform in the
+# list. AMD64 is first because ARM64 executors are fewer and more contended.
+common:remote --extra_execution_platforms=//platforms:rbe_linux_amd64,//platforms:rbe_linux_arm64
+common:remote --jobs=100
+
+# Fail if the lockfile is not up to date.
+common --lockfile_mode=error
+
+# Compress layers the same way on every machine. With more than one job,
+# rules_img uses a parallel gzip whose output depends on the job count, and
+# by default it uses one job for each CPU.
+common --@rules_img//img/settings:compression_jobs=1
+common --@rules_img//img/settings:compression_level=9

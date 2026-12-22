@@ -1,0 +1,37 @@
+load("@bazel_lib//lib:transitions.bzl", "platform_transition_test")
+load("@rules_python//python:defs.bzl", "py_test")
+
+py_test(
+    name = "image_test",
+    srcs = ["image_test.py"],
+    data = ["//image:rootfs"],
+    env = {
+        "ROOTFS": "$(rootpath //image:rootfs)",
+    } | select({
+        "@platforms//cpu:x86_64": {
+            "LOADER": "/lib64/ld-linux-x86-64.so.2",
+            "TUPLE": "x86_64-linux-gnu",
+        },
+        "@platforms//cpu:aarch64": {
+            "LOADER": "/lib/ld-linux-aarch64.so.1",
+            "TUPLE": "aarch64-linux-gnu",
+        },
+    }),
+    # Runs through the targets below, which set the target platform.
+    tags = ["manual"],
+)
+
+# The image test for each architecture. The transition makes the target
+# platform that of the image, so the test runs on an executor of that
+# architecture and can run the programs in the image.
+[
+    platform_transition_test(
+        name = "image_test_" + arch,
+        binary = ":image_test",
+        target_platform = "//platforms:linux_" + arch,
+    )
+    for arch in [
+        "amd64",
+        "arm64",
+    ]
+]

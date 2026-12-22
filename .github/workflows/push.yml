@@ -1,0 +1,41 @@
+# Builds the image on a GitHub runner, without BuildBuddy or any cache, and
+# pushes it to ghcr.io/tamird/rbe-image. buildbuddy.yaml tests each change.
+name: Push image
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: push-image
+  cancel-in-progress: false
+
+jobs:
+  push:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      # Installs Bazelisk, which runs the Bazel version in .bazelversion. All
+      # caches are off by default.
+      - uses: bazel-contrib/setup-bazel@0.19.2
+
+      - name: Build
+        run: |
+          bazel build --output_groups=+digest //image:index
+          echo "Index digest: $(cat bazel-bin/image/index_digest)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # rules_img gives these credentials to the registry that
+      # IMG_REGISTRY_AUTH_HOST names.
+      # https://github.com/bazel-contrib/rules_img/blob/v0.3.28/docs/authenticating-build-actions.md
+      - name: Push
+        env:
+          IMG_REGISTRY_AUTH_HOST: ghcr.io
+          IMG_REGISTRY_AUTH_USERNAME: ${{ github.actor }}
+          IMG_REGISTRY_AUTH_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: bazel run //image:push

@@ -1,0 +1,4 @@
+# The loopback names, so that programs can resolve "localhost" when the
+# container runtime does not supply its own /etc/hosts.
+127.0.0.1	localhost
+::1	localhost ip6-localhost ip6-loopback
