@@ -30,3 +30,7 @@ common --lockfile_mode=error
 # The smallest layers. The zstd output of rules_img does not depend on the
 # machine or the number of compression jobs.
 common --@rules_img//img/settings:compression_level=best
+
+# For //image:push: tag the image with the commit that it was built from.
+common:push --stamp
+common:push --workspace_status_command=tools/workspace_status.sh

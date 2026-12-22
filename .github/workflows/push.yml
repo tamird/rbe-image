@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
   packages: write
+  # actions/attest-build-provenance signs the provenance with a Sigstore
+  # certificate (id-token) and stores it in GitHub (attestations).
+  id-token: write
+  attestations: write
 
 concurrency:
   group: push-image
@@ -26,9 +30,12 @@ jobs:
       - uses: bazel-contrib/setup-bazel@0.19.2
 
       - name: Build
+        id: build
         run: |
           bazel build --output_groups=+digest //image:index
-          echo "Index digest: $(cat bazel-bin/image/index_digest)" | tee -a "$GITHUB_STEP_SUMMARY"
+          digest="$(cat bazel-bin/image/index_digest)"
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+          echo "Index digest: ${digest}" | tee -a "$GITHUB_STEP_SUMMARY"
 
       # rules_img gives these credentials to the registry that
       # IMG_REGISTRY_AUTH_HOST names.
@@ -38,4 +45,13 @@ jobs:
           IMG_REGISTRY_AUTH_HOST: ghcr.io
           IMG_REGISTRY_AUTH_USERNAME: ${{ github.actor }}
           IMG_REGISTRY_AUTH_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-        run: bazel run //image:push
+        run: bazel run --config=push //image:push
+
+      # Records that this workflow built the digest from this commit. Verify it
+      # with `gh attestation verify oci://ghcr.io/tamird/rbe-image@DIGEST
+      # --repo tamird/rbe-image`. GitHub stores the attestation; it is not
+      # pushed to the registry.
+      - uses: actions/attest-build-provenance@v4.2.2
+        with:
+          subject-name: ghcr.io/tamird/rbe-image
+          subject-digest: ${{ steps.build.outputs.digest }}

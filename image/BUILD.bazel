@@ -397,7 +397,11 @@ image_index(
     ],
 )
 
-# Pushes the index and tags it "latest". Users pin the image by digest.
+# Pushes the index and tags it "latest" and with the commit that it was built
+# from. Users pin the image by digest. The commit tag keeps each digest tagged
+# after "latest" moves on, so that registry cleanup of untagged images does
+# not delete a digest that someone pins. Run it with --config=push, which
+# gives it the commit.
 #
 # rules_img reads the registry credential from the environment of
 # `bazel run`: IMG_REGISTRY_AUTH_HOST, IMG_REGISTRY_AUTH_USERNAME and
@@ -407,6 +411,9 @@ image_push(
     image = ":index",
     registry = "ghcr.io",
     repository = "tamird/rbe-image",
-    tag = "latest",
+    tag_list = [
+        "latest",
+        "{{.STABLE_GIT_COMMIT}}",
+    ],
     tags = ["manual"],
 )
