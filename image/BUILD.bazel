@@ -368,7 +368,9 @@ rootfs(
 layer_from_tar(
     name = "layer",
     src = ":rootfs",
-    compress = "gzip",
+    # zstd layers are smaller than gzip layers and faster to decompress, so
+    # executors that do not have the image yet pull and unpack it sooner.
+    compress = "zstd",
 )
 
 # The config sets only PATH: no user (so actions run as root, as on the stock

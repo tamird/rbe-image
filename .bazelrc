@@ -27,8 +27,6 @@ common:remote --jobs=100
 # Fail if the lockfile is not up to date.
 common --lockfile_mode=error
 
-# Compress layers the same way on every machine. With more than one job,
-# rules_img uses a parallel gzip whose output depends on the job count, and
-# by default it uses one job for each CPU.
-common --@rules_img//img/settings:compression_jobs=1
-common --@rules_img//img/settings:compression_level=9
+# The smallest layers. The zstd output of rules_img does not depend on the
+# machine or the number of compression jobs.
+common --@rules_img//img/settings:compression_level=best
