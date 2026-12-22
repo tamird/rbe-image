@@ -1,0 +1,20 @@
+# Monthly version updates for the dependencies that Dependabot can update.
+#
+# Dependabot cannot update these; update them by hand:
+# - .bazelversion: the bazel ecosystem reads it to choose the Bazel version,
+#   but does not update it.
+# - The Debian snapshot timestamp in MODULE.bazel, and so the packages in the
+#   image (see "Update the packages" in README.md).
+version: 2
+updates:
+  # The actions in .github/workflows. Dependabot also updates the entries of
+  # .github/workflows/actions.lock for the workflows that the lockfile has.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+  # The bazel_dep versions in MODULE.bazel, and MODULE.bazel.lock.
+  - package-ecosystem: "bazel"
+    directory: "/"
+    schedule:
+      interval: "monthly"
