@@ -3,6 +3,7 @@ load("@rules_python//python:defs.bzl", "py_test")
 
 py_test(
     name = "image_test",
+    size = "small",
     srcs = ["image_test.py"],
     data = ["//image:rootfs"],
     env = {
@@ -27,6 +28,7 @@ py_test(
 [
     platform_transition_test(
         name = "image_test_" + arch,
+        size = "small",
         binary = ":image_test",
         target_platform = "//platforms:linux_" + arch,
     )

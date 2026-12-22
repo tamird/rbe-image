@@ -15,6 +15,11 @@ python.toolchain(
     python_version = "3.13",
 )
 
+# Python packages need __init__.py files of their own: rules_python does not
+# create them.
+rules_python_config = use_extension("@rules_python//python/extensions:config.bzl", "config")
+rules_python_config.explicit_init_py(default = True)
+
 # Debian packages come from a fixed snapshot of the Debian archive, so that
 # package resolution gives the same result on every run. Bazel records the
 # digests of the package indices in MODULE.bazel.lock, and each package is
