@@ -163,10 +163,13 @@ debian_files(
         "./usr/bin/stat",
         "./usr/bin/tr",
         # gVisor tests run these at /bin paths, natively or in the sandbox:
-        # true, sleep, echo, cat, id, env, ls.
+        # true, sleep, echo, cat, id, env, ls. gVisor's sandboxexec tests
+        # (//sandboxexec/sandbox/python:sandbox_py_test) run pwd in a
+        # sandbox whose root is the image.
         "./usr/bin/echo",
         "./usr/bin/id",
         "./usr/bin/ls",
+        "./usr/bin/pwd",
         "./usr/bin/true",
         # gVisor genrules and tools/lint.sh (//tools:lint_test).
         "./usr/bin/chmod",
