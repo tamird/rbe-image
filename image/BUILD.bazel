@@ -65,6 +65,7 @@ tar(
         # hosts and nsswitch.conf have comments that tell why they are there.
         "./etc/hosts uid=0 gid=0 mode=0644 time=0 type=file content=$(execpath etc/hosts)",
         "./etc/nsswitch.conf uid=0 gid=0 mode=0644 time=0 type=file content=$(execpath etc/nsswitch.conf)",
+        "./usr/bin/awk uid=0 gid=0 mode=0777 time=0 type=link link=mawk",
     ],
 )
 
@@ -105,7 +106,6 @@ debian_files(
         # standalone) needs libutil.so.1, as well as libdl, libm,
         # libpthread and librt. Every gVisor py_test runs it, such as
         # //tools:lint_test and //vdso:vdso_test.
-        "./usr/lib/*/libutil.so.1",
     ] + select({
         "@platforms//cpu:x86_64": [
             "./usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
@@ -169,6 +169,9 @@ debian_files(
         "./usr/bin/ls",
         "./usr/bin/pwd",
         "./usr/bin/true",
+        # Third-party genrules: grpc (cp), LLVM (cp), bazel_skylib build_test (touch).
+        "./usr/bin/cp",
+        "./usr/bin/touch",
         # gVisor genrules and tools/lint.sh (//tools:lint_test).
         # gVisor's //test/trace:trace_test compares a file with sha256sum.
         "./usr/bin/sha256sum",
@@ -209,6 +212,7 @@ debian_files(
         # Bazel lists undeclared test outputs with find. tools/lint.sh uses
         # xargs.
         "./usr/bin/find",
+        "./usr/bin/xargs",
     ],
     package = "findutils",
 )
@@ -319,6 +323,7 @@ rootfs(
             "bash",
             "coreutils",
             "dash",
+            "diffutils",
             "dmesg",
             "findutils",
             "gcc-14-base",
@@ -326,6 +331,7 @@ rootfs(
             "hostname",
             "libc6",
             "libgcc-s1",
+            "mawk",
             "sed",
         ] + _LIBRARIES.keys()
     ],
