@@ -32,7 +32,9 @@ jobs:
       - name: Build
         id: build
         run: |
-          bazel build --output_groups=+digest //image:index
+          # --config=push, as in the Push step, so that Bazel keeps its
+          # analysis cache between the steps.
+          bazel build --config=push --output_groups=+digest //image:index
           digest="$(cat bazel-bin/image/index_digest)"
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
           echo "Index digest: ${digest}" | tee -a "$GITHUB_STEP_SUMMARY"
