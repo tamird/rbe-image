@@ -65,8 +65,6 @@ tar(
         # hosts and nsswitch.conf have comments that tell why they are there.
         "./etc/hosts uid=0 gid=0 mode=0644 time=0 type=file content=$(execpath etc/hosts)",
         "./etc/nsswitch.conf uid=0 gid=0 mode=0644 time=0 type=file content=$(execpath etc/nsswitch.conf)",
-        # awk. Debian makes this link with update-alternatives.
-        "./usr/bin/awk uid=0 gid=0 mode=0777 time=0 type=link link=mawk",
     ],
 )
 
@@ -172,15 +170,6 @@ debian_files(
         "./usr/bin/pwd",
         "./usr/bin/true",
         # gVisor genrules and tools/lint.sh (//tools:lint_test).
-        "./usr/bin/chmod",
-        "./usr/bin/cp",
-        "./usr/bin/cut",
-        "./usr/bin/head",
-        "./usr/bin/mv",
-        "./usr/bin/nproc",
-        "./usr/bin/printf",
-        "./usr/bin/touch",
-        "./usr/bin/uname",
         # gVisor's //test/trace:trace_test compares a file with sha256sum.
         "./usr/bin/sha256sum",
     ],
@@ -220,7 +209,6 @@ debian_files(
         # Bazel lists undeclared test outputs with find. tools/lint.sh uses
         # xargs.
         "./usr/bin/find",
-        "./usr/bin/xargs",
     ],
     package = "findutils",
 )
@@ -331,18 +319,14 @@ rootfs(
             "bash",
             "coreutils",
             "dash",
-            "diffutils",
             "dmesg",
             "findutils",
             "gcc-14-base",
             "grep",
-            "gzip",
             "hostname",
             "libc6",
             "libgcc-s1",
-            "mawk",
             "sed",
-            "tar",
         ] + _LIBRARIES.keys()
     ],
 )
@@ -407,6 +391,6 @@ image_push(
     image = ":index",
     registry = "ghcr.io",
     repository = "tamird/rbe-image",
-    tag = "latest",
+    tag = "scratch-hermetic-build",
     tags = ["manual"],
 )
