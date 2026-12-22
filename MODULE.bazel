@@ -47,20 +47,20 @@ apt.sources_list(
     uris = ["https://snapshot-cloudflare.debian.org/archive/debian-security/20261215T000000Z"],
 )
 
-# The packages in the image, without their dependencies. image/BUILD.bazel
-# tells why each one is there; keep this list the same as PACKAGES there (plus
-# util-linux, from which the image takes only dmesg). The image tests in //test
-# fail if a file in the image needs a shared library that is not in the image.
+# The packages that the image takes files from, without their dependencies.
+# image/BUILD.bazel lists the files and tells why each one is there; keep
+# this list the same as the packages there. The image tests in //test fail if
+# a file in the image needs a shared library that is not in the image.
 apt.install(
     dependency_set = "trixie",
     include_transitive = False,
     packages = [
-        "base-files",
         "bash",
         "coreutils",
         "dash",
         "diffutils",
         "findutils",
+        "gcc-14-base",
         "grep",
         "gzip",
         "hostname",
@@ -69,7 +69,6 @@ apt.install(
         "libc6",
         "libcap2",
         "libgcc-s1",
-        "libgmp10",
         "libpcre2-8-0",
         "libselinux1",
         "libssl3t64",

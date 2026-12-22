@@ -103,6 +103,11 @@ debian_files(
         "./usr/lib/*/libm.so.6",
         "./usr/lib/*/libpthread.so.0",
         "./usr/lib/*/librt.so.1",
+        # The hermetic Python interpreter of rules_python (python-build-
+        # standalone) needs libutil.so.1, as well as libdl, libm,
+        # libpthread and librt. Every gVisor py_test runs it, such as
+        # //tools:lint_test and //vdso:vdso_test.
+        "./usr/lib/*/libutil.so.1",
     ] + select({
         "@platforms//cpu:x86_64": [
             "./usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
@@ -262,6 +267,23 @@ debian_files(
     package = "util-linux",
 )
 
+# glibc loads libgcc_s.so.1 with dlopen to unwind the stack of a thread
+# that pthread_cancel or pthread_exit ends, and aborts if it is missing:
+# gVisor's //test/syscalls:epoll_test_* and futex_test_*.
+debian_files(
+    name = "libgcc-s1",
+    # The copyright file of the GCC runtime libraries is in gcc-14-base.
+    copyright = "./usr/share/doc/libgcc-s1",
+    files = ["./usr/lib/*/libgcc_s.so.1"],
+    package = "libgcc-s1",
+)
+
+debian_files(
+    name = "gcc-14-base",
+    files = [],
+    package = "gcc-14-base",
+)
+
 # Shared libraries, each for the files above that need it.
 _LIBRARIES = {
     # cp, mv, sed, tar.
@@ -309,10 +331,12 @@ rootfs(
             "diffutils",
             "dmesg",
             "findutils",
+            "gcc-14-base",
             "grep",
             "gzip",
             "hostname",
             "libc6",
+            "libgcc-s1",
             "mawk",
             "sed",
             "tar",
