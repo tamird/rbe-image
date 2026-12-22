@@ -169,9 +169,8 @@ debian_files(
         "./usr/bin/ls",
         "./usr/bin/pwd",
         "./usr/bin/true",
-        # Third-party genrules: grpc (cp), LLVM (cp), bazel_skylib build_test (touch).
+        # Third-party genrules: grpc and LLVM (cp).
         "./usr/bin/cp",
-        "./usr/bin/touch",
         # gVisor genrules and tools/lint.sh (//tools:lint_test).
         # gVisor's //test/trace:trace_test compares a file with sha256sum.
         "./usr/bin/sha256sum",
