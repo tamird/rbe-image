@@ -1,2 +1,4 @@
 /bazel-*
 /bb-out/
+/bazel-remote-grpc.log
+/execution_log.binpb.zst
