@@ -241,6 +241,8 @@ debian_files(
 debian_files(
     name = "diffutils",
     files = [
+        # The build of TLDK for gVisor's plugin stack.
+        "./usr/bin/cmp",
         # tools/lint.sh.
         "./usr/bin/diff",
     ],
