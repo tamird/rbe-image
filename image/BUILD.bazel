@@ -194,6 +194,9 @@ debian_files(
         "./usr/bin/printf",
         "./usr/bin/touch",
         "./usr/bin/uname",
+        # The build of TLDK for gVisor's plugin stack lists object files with
+        # paste, and makes an empty library without it.
+        "./usr/bin/paste",
         # gVisor's //test/trace:trace_test compares a file with sha256sum.
         "./usr/bin/sha256sum",
     ],
